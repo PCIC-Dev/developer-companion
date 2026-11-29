@@ -412,11 +412,10 @@ container). Run `docker compose down`, then start the API fresh.
 **Node version complaints**
 Run `nvm use` in the current terminal — it doesn't persist across new shells by default.
 
-### Sign-up variables (M1-2)
+### Authentication
 
-| Variable              | App                   | Where the value comes from                                                                                                 |
-| --------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `SUPABASE_ANON_KEY`   | `apps/api` (`.env`)   | `pnpm supabase status` (publishable/anon key). Used only to call Supabase Auth `signUp` so the verification email is sent. |
-| `NEXT_PUBLIC_API_URL` | `apps/web` (optional) | URL of the API. Defaults to `http://localhost:4000`.                                                                       |
-
-Note: `enable_confirmations` is `false` in `supabase/config.toml`, so the verification email is not sent locally yet.
+The API uses `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to create the
+Supabase Auth account and save its member profile. The web app uses
+`NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` for password
+login and session checks. `NEXT_PUBLIC_API_URL` is optional and defaults to
+`http://localhost:4000` for account registration.

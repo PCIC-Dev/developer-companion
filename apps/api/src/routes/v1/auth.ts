@@ -1,12 +1,9 @@
-import { createClient } from "@supabase/supabase-js";
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 
 import { admin } from "../../lib/supabase";
 import { AppError } from "../../middleware/error";
-
-const ALLOWED_DOMAIN = "hu.edu.et";
 
 const signupSchema = z.object({
   fullName: z.string().trim().min(2, "Enter your full name."),
@@ -17,18 +14,7 @@ const signupSchema = z.object({
     .min(8, "Password must be at least 8 characters.")
     .regex(/[A-Za-z]/, "Password must contain a letter.")
     .regex(/\d/, "Password must contain a number."),
-  requestedDomainId: z.string().uuid().optional(),
-  motivation: z.string().trim().max(1000).optional(),
 });
-
-// Anon client: signUp must go through it so Supabase sends the verification email.
-function anonClient() {
-  const key = process.env.SUPABASE_ANON_KEY;
-  if (!key) throw new Error("SUPABASE_ANON_KEY is required for sign-up.");
-  return createClient(process.env.SUPABASE_URL ?? "http://127.0.0.1:54321", key, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
-}
 
 export const authRouter: Router = Router();
 
@@ -43,22 +29,13 @@ authRouter.post("/signup", async (req, res) => {
       parsed.error.issues[0]?.message ?? "Invalid input.",
     );
   }
-  const { fullName, email, studentId, password, requestedDomainId, motivation } = parsed.data;
+  const { fullName, email, studentId, password } = parsed.data;
 
-  // Server-side university email check
-  const domain = email.split("@")[1] ?? "";
-  if (domain !== ALLOWED_DOMAIN && !domain.endsWith(`.${ALLOWED_DOMAIN}`)) {
-    throw new AppError(
-      422,
-      "email_domain_not_allowed",
-      `Please use your university email (ending in @${ALLOWED_DOMAIN}).`,
-    );
-  }
-
-  const { data, error } = await anonClient().auth.signUp({
+  const { data, error } = await admin.auth.admin.createUser({
     email,
     password,
-    options: { data: { full_name: fullName, student_id: studentId } },
+    email_confirm: true,
+    user_metadata: { full_name: fullName, student_id: studentId },
   });
 
   if (error) {
@@ -77,25 +54,23 @@ authRouter.post("/signup", async (req, res) => {
 
   const user = data.user;
   if (!user) throw new AppError(502, "signup_failed", "Could not create the account.");
-  // With email confirmation on, Supabase hides duplicates by returning no identities.
-  if (user.identities?.length === 0) {
-    throw new AppError(409, "email_taken", "An account with this email already exists.");
-  }
-
-  const rollback = async () => {
-    await admin.from("applications").delete().eq("member_id", user.id);
-    await admin.from("members").delete().eq("id", user.id);
-    await admin.auth.admin.deleteUser(user.id);
-  };
 
   const { error: memberErr } = await admin.from("members").insert({
     id: user.id,
     email,
     full_name: fullName,
     student_id: studentId,
+    status: "active",
   });
   if (memberErr) {
-    await rollback();
+    const { error: deleteErr } = await admin.auth.admin.deleteUser(user.id);
+    if (deleteErr) {
+      throw new AppError(
+        500,
+        "signup_cleanup_failed",
+        "Could not complete account creation. Please contact support.",
+      );
+    }
     if (memberErr.code === "23505") {
       throw new AppError(
         409,
@@ -106,19 +81,8 @@ authRouter.post("/signup", async (req, res) => {
     throw new AppError(500, "signup_failed", "Could not save your details. Please try again.");
   }
 
-  const { error: appErr } = await admin.from("applications").insert({
-    member_id: user.id,
-    requested_domain_id: requestedDomainId ?? null,
-    motivation: motivation ?? null,
-  });
-  if (appErr) {
-    await rollback();
-    throw new AppError(500, "signup_failed", "Could not save your application. Please try again.");
-  }
-
   res.status(201).json({
-    status: "pending_verification",
-    message:
-      "Check your university email and click the verification link. An admin will then review your application.",
+    status: "registered",
+    message: "Your account has been created. You can now sign in.",
   });
 });

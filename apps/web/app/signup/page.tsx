@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
@@ -27,7 +28,7 @@ export default function SignUpPage() {
       });
       const body = (await res.json()) as { message?: string };
       if (!res.ok) setError(body.message ?? "Something went wrong. Please try again.");
-      else setDone(body.message ?? "Check your email.");
+      else setDone(body.message ?? "Your account has been created. You can now sign in.");
     } catch {
       setError("Could not reach the server. Check your connection and try again.");
     } finally {
@@ -41,8 +42,11 @@ export default function SignUpPage() {
   if (done) {
     return (
       <main className="mx-auto max-w-md p-6">
-        <h1 className="mb-3 text-2xl font-semibold">Check your email</h1>
+        <h1 className="mb-3 text-2xl font-semibold">Account created</h1>
         <p>{done}</p>
+        <Link className="mt-4 inline-block font-medium text-blue-600 hover:underline" href="/login">
+          Go to login
+        </Link>
       </main>
     );
   }
@@ -50,22 +54,35 @@ export default function SignUpPage() {
   return (
     <main className="mx-auto max-w-md p-6">
       <h1 className="mb-4 text-2xl font-semibold">Join PCIC</h1>
+      <p className="mb-5 text-sm text-neutral-600 dark:text-neutral-300">
+        Already have an account?{" "}
+        <Link className="font-medium text-blue-600 hover:underline" href="/login">
+          Log in
+        </Link>
+      </p>
       <form onSubmit={onSubmit} className="space-y-4">
         <label className="block">
           <span className="mb-1 block text-sm">Full name</span>
-          <input name="fullName" required className={input} />
+          <input name="fullName" required autoComplete="name" className={input} />
         </label>
         <label className="block">
-          <span className="mb-1 block text-sm">University email</span>
-          <input name="email" type="email" required placeholder="you@hu.edu.et" className={input} />
+          <span className="mb-1 block text-sm">Email address</span>
+          <input name="email" type="email" required autoComplete="email" className={input} />
         </label>
         <label className="block">
           <span className="mb-1 block text-sm">Student ID</span>
-          <input name="studentId" required className={input} />
+          <input name="studentId" required autoComplete="off" className={input} />
         </label>
         <label className="block">
           <span className="mb-1 block text-sm">Password</span>
-          <input name="password" type="password" required minLength={8} className={input} />
+          <input
+            name="password"
+            type="password"
+            required
+            minLength={8}
+            autoComplete="new-password"
+            className={input}
+          />
           <span className="text-xs opacity-70">
             At least 8 characters, with letters and numbers.
           </span>
