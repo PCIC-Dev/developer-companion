@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
+import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { admin } from "../../lib/supabase";
@@ -30,12 +31,27 @@ authRouter.post("/signup", async (req, res) => {
     );
   }
   const { fullName, email, studentId, password } = parsed.data;
+  const emailDomain = email.split("@")[1];
+  if (emailDomain !== "hu.edu.et" && !emailDomain?.endsWith(".hu.edu.et")) {
+    throw new AppError(
+      422,
+      "email_domain_not_allowed",
+      "Please use your university email (ending in @hu.edu.et).",
+    );
+  }
 
-  const { data, error } = await admin.auth.admin.createUser({
+  const anonKey = process.env.SUPABASE_ANON_KEY;
+  if (!anonKey) {
+    throw new AppError(500, "signup_failed", "SUPABASE_ANON_KEY is required for sign-up.");
+  }
+
+  const supabase = createClient(process.env.SUPABASE_URL ?? "http://127.0.0.1:54321", anonKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const { data, error } = await supabase.auth.signUp({
     email,
     password,
-    email_confirm: true,
-    user_metadata: { full_name: fullName, student_id: studentId },
+    options: { data: { full_name: fullName, student_id: studentId } },
   });
 
   if (error) {
@@ -49,11 +65,21 @@ authRouter.post("/signup", async (req, res) => {
     if (error.code === "user_already_exists" || error.code === "email_exists") {
       throw new AppError(409, "email_taken", "An account with this email already exists.");
     }
+    if (error.code === "over_email_send_rate_limit") {
+      throw new AppError(
+        429,
+        "too_many_emails",
+        "Too many verification emails. Please try again later.",
+      );
+    }
     throw new AppError(502, "signup_failed", "Could not create the account. Please try again.");
   }
 
   const user = data.user;
   if (!user) throw new AppError(502, "signup_failed", "Could not create the account.");
+  if (user.identities?.length === 0) {
+    throw new AppError(409, "email_taken", "An account with this email already exists.");
+  }
 
   const { error: memberErr } = await admin.from("members").insert({
     id: user.id,
@@ -63,6 +89,14 @@ authRouter.post("/signup", async (req, res) => {
     status: "active",
   });
   if (memberErr) {
+    if (memberErr.code === "23505") {
+      throw new AppError(
+        409,
+        "already_registered",
+        "This student ID or email is already registered.",
+      );
+    }
+
     const { error: deleteErr } = await admin.auth.admin.deleteUser(user.id);
     if (deleteErr) {
       throw new AppError(
@@ -71,18 +105,11 @@ authRouter.post("/signup", async (req, res) => {
         "Could not complete account creation. Please contact support.",
       );
     }
-    if (memberErr.code === "23505") {
-      throw new AppError(
-        409,
-        "already_registered",
-        "This student ID or email is already registered.",
-      );
-    }
     throw new AppError(500, "signup_failed", "Could not save your details. Please try again.");
   }
 
   res.status(201).json({
-    status: "registered",
-    message: "Your account has been created. You can now sign in.",
+    status: "verification_required",
+    message: "We sent a 6-digit code to your email.",
   });
 });
