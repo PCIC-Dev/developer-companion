@@ -237,6 +237,7 @@ CORS_ORIGIN=http://localhost:3000
 # Host dev uses 127.0.0.1. Inside the API container use http://host.docker.internal:54321
 SUPABASE_URL=http://127.0.0.1:54321
 SUPABASE_SERVICE_ROLE_KEY=<service_role key from `supabase status`>
+
 ```
 
 > **Architecture rule #2, enforced by a script:** the `service_role` key may live only in
@@ -247,7 +248,16 @@ SUPABASE_SERVICE_ROLE_KEY=<service_role key from `supabase status`>
 
 ## Step 8 — Start the API
 
-Pick one. On the host (fastest feedback):
+### Email & Media Storage Variables (`apps/api/.env`)
+
+| Variable                                  | Location        | Purpose                                                                    | Where to Get It                                                       |
+| :---------------------------------------- | :-------------- | :------------------------------------------------------------------------- | :-------------------------------------------------------------------- |
+| `RESEND_API_KEY`                          | `apps/api/.env` | Sends sign-up verification / OTP emails via Resend (`M1-2`).               | Resend Dashboard → **API Keys** (`re_...`).                           |
+| `EMAIL_FROM`                              | `apps/api/.env` | Sender address for verification and OTP emails (`M1-2`).                   | `onboarding@resend.dev` for dev testing, or a verified Resend domain. |
+| `CLOUDINARY_CLOUD_NAME`                   | `apps/api/.env` | Identifies the Cloudinary product environment for member avatars (`M1-7`). | Cloudinary Console → **Settings → API Keys** (`Cloud name`).          |
+| `CLOUDINARY_API_KEY`                      | `apps/api/.env` | Authenticates Cloudinary avatar upload requests (`M1-7`).                  | Cloudinary Console → **Settings → API Keys** (`API Key`).             |
+| `CLOUDINARY_API_SECRET`                   | `apps/api/.env` | Signs server-side avatar uploads/deletes (`M1-7`; keep server-only).       | Cloudinary Console → **Settings → API Keys** (`API Secret`).          |
+| Pick one. On the host (fastest feedback): |
 
 ```bash
 pnpm --filter api dev          # tsx watch, hot reload on save
