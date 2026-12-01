@@ -1,9 +1,15 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // Compile the workspace TypeScript packages directly (they ship source, no build).
+  // Compile workspace TypeScript packages directly.
   transpilePackages: ["@pcic/shared", "@pcic/ui"],
-  // Don't auto-generate apps/web/AGENTS.md on dev/build.
+
+  // Disable automatic upgrade reminders during development.
+  experimental: {
+    agentUpgrade: false,
+  },
+
+  // Don't auto-generate apps/web/AGENTS.md.
   agentRules: false,
 };
 
