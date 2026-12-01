@@ -3,3 +3,5 @@
 export * from "./schemas/example";
 export * from "./schemas/example";
 export * from "./schemas/applications";
+
+export * from "./schemas/registration";
