@@ -13,19 +13,22 @@ export class AppError extends Error {
   }
 }
 
-/** Reached when no route matched — hands a 404 to the error handler. */
+/** Reached when no route matched. */
 export const notFound: RequestHandler = (_req, _res, next) => {
   next(new AppError(404, "not_found", "Resource not found"));
 };
 
-/**
- * Terminal error handler (Express 5 recognises it by its four arguments).
- * Serialises every error into the single JSON envelope { code, message, requestId }.
- */
+/** Handles and logs API errors. */
 export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
+  console.error("API ERROR DETAILS:", err);
+
   const status = err instanceof AppError ? err.status : 500;
   const code = err instanceof AppError ? err.code : "internal_error";
   const message = err instanceof AppError ? err.message : "Internal server error";
 
-  res.status(status).json({ code, message, requestId: String(req.id) });
+  res.status(status).json({
+    code,
+    message,
+    requestId: String(req.id),
+  });
 };
