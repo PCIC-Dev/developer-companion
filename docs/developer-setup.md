@@ -236,9 +236,18 @@ PORT=4000
 CORS_ORIGIN=http://localhost:3000
 # Host dev uses 127.0.0.1. Inside the API container use http://host.docker.internal:54321
 SUPABASE_URL=http://127.0.0.1:54321
+SUPABASE_ANON_KEY=<anon key from `pnpm supabase status`>
 SUPABASE_SERVICE_ROLE_KEY=<service_role key from `supabase status`>
 
 ```
+
+`SUPABASE_ANON_KEY` is used by the API to initiate email verification. The local
+confirmation email is delivered to Mailpit at <http://127.0.0.1:54324>. Email
+confirmation is enabled in `supabase/config.toml`, and the custom 6-digit code
+template is `supabase/templates/confirmation.html`.
+
+The web API URL defaults to `http://localhost:4000`. To use another API URL, set
+`NEXT_PUBLIC_API_URL` in `apps/web/.env.local`.
 
 > **Architecture rule #2, enforced by a script:** the `service_role` key may live only in
 > `apps/api`. `scripts/check-keys.sh` fails the build if a `SERVICE_ROLE` reference shows
@@ -421,3 +430,28 @@ container). Run `docker compose down`, then start the API fresh.
 
 **Node version complaints**
 Run `nvm use` in the current terminal — it doesn't persist across new shells by default.
+
+### Authentication
+
+The API uses `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to create the
+Supabase Auth account and save its member profile. The web app uses
+`NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` for password
+login, OTP verification, and session checks.
+
+### Optional custom SMTP
+
+Local development uses Mailpit; do not configure SMTP for local testing. To
+send email through Resend instead, add the following to `supabase/config.toml`
+under `[auth.email]`:
+
+```toml
+[auth.email.smtp]
+enabled = true
+host = "smtp.resend.com"
+port = 465
+user = "resend"
+pass = "env(RESEND_API_KEY)"
+```
+
+Put `RESEND_API_KEY` in `supabase/.env`, which must be git-ignored. Never commit
+the key.
