@@ -34,27 +34,33 @@ const DOMAINS = [
   },
 ] as const;
 
+type Step = "form" | "code";
+
 export default function SignUpPage() {
   const router = useRouter();
   const supabase = createClient();
 
+  const [step, setStep] = useState<Step>("form");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [studentId, setStudentId] = useState("");
-  const [yearOfStudy, setYearOfStudy] = useState("1");
   const [domain, setDomain] = useState<string>("code_crafters");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [token, setToken] = useState("");
 
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const [success, setSuccess] = useState(false);
+  const [notice, setNotice] = useState("");
 
   async function handleSignUp(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setErrorMessage("");
+    setNotice("");
 
-    if (!fullName.trim() || !email.trim() || !studentId.trim() || !password) {
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!fullName.trim() || !normalizedEmail || !studentId.trim() || !password) {
       setErrorMessage("Please fill in all required fields.");
       return;
     }
@@ -70,37 +76,91 @@ export default function SignUpPage() {
     }
 
     setLoading(true);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15_000);
 
     try {
-      const { data, error } = await supabase.auth.signUp({
-        email: email.trim(),
-        password,
-        options: {
-          data: {
-            full_name: fullName.trim(),
-            student_id: studentId.trim(),
-            year_of_study: parseInt(yearOfStudy, 10),
-            requested_domain: domain,
-          },
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000"}/api/v1/auth/signup`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fullName: fullName.trim(),
+            email: normalizedEmail,
+            studentId: studentId.trim(),
+            password,
+          }),
+          signal: controller.signal,
         },
-      });
+      );
 
-      if (error) {
-        setErrorMessage(error.message);
-        setLoading(false);
+      const body = (await response.json()) as { message?: string };
+      if (!response.ok) {
+        setErrorMessage(body.message ?? "Something went wrong. Please try again.");
         return;
       }
 
-      // Check if session was immediately established or email confirmation is needed
-      if (data.session) {
-        router.push("/");
-        router.refresh();
-      } else {
-        setSuccess(true);
+      try {
+        localStorage.setItem("pcic-selected-domain", domain);
+      } catch {
+        // Ignore localStorage write errors
       }
-    } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : "An unexpected error occurred.");
+
+      setEmail(normalizedEmail);
+      setStep("code");
+    } catch (submitError) {
+      if (submitError instanceof Error && submitError.name === "AbortError") {
+        setErrorMessage("The request timed out. Please try again.");
+      } else {
+        setErrorMessage("Could not reach the server. Check your connection and try again.");
+      }
+    } finally {
+      clearTimeout(timeout);
+      setLoading(false);
+    }
+  }
+
+  async function handleVerify(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setErrorMessage("");
+    setLoading(true);
+
+    try {
+      const { error: verifyError } = await supabase.auth.verifyOtp({
+        email,
+        token,
+        type: "signup",
+      });
+
+      if (verifyError) {
+        setErrorMessage("That code is wrong or has expired. Check it or request a new one.");
+        return;
+      }
+
+      router.replace("/");
+      router.refresh();
+    } catch {
+      setErrorMessage("Could not verify your code. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleResend() {
+    setErrorMessage("");
+    setNotice("");
+    setLoading(true);
+
+    try {
+      const { error: resendError } = await supabase.auth.resend({ type: "signup", email });
+      if (resendError) {
+        setErrorMessage("Could not send a new code. Please wait a moment and try again.");
+      } else {
+        setNotice("A new 6-digit code was sent to your email.");
+      }
+    } catch {
+      setErrorMessage("Could not send a new code. Check your connection and try again.");
     } finally {
       setLoading(false);
     }
@@ -132,38 +192,19 @@ export default function SignUpPage() {
             ← Back to dashboard
           </Link>
 
-          <Card className="border border-border/80 shadow-md">
-            <CardHeader className="text-center">
-              <CardTitle className="font-heading text-2xl">Apply for Membership</CardTitle>
-              <CardDescription>
-                Join the club, pick your learning domain, and start building your portfolio.
-              </CardDescription>
-            </CardHeader>
+          <Card className="border border-border shadow-lg">
+            <div className="h-1.5 w-full rounded-t-[inherit] bg-primary" />
 
-            <CardContent>
-              {success ? (
-                <div className="rounded-2xl border border-primary/30 bg-primary/10 p-6 text-center">
-                  <span className="mb-3 inline-grid size-12 place-items-center rounded-full bg-primary/20 text-2xl">
-                    ✉️
-                  </span>
-                  <h3 className="font-heading text-xl font-semibold text-foreground">
-                    Check your email
-                  </h3>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    We sent a confirmation link to{" "}
-                    <strong className="text-foreground">{email}</strong>. Please click the link in
-                    your email to verify your address and activate your account.
-                  </p>
-                  <div className="mt-6">
-                    <Link href="/login">
-                      <Button variant="alt" className="w-full">
-                        Return to Sign In
-                      </Button>
-                    </Link>
-                  </div>
-                </div>
-              ) : (
-                <>
+            {step === "form" ? (
+              <>
+                <CardHeader className="text-center">
+                  <CardTitle className="font-heading text-2xl">Apply for Membership</CardTitle>
+                  <CardDescription>
+                    Join the club, pick your learning domain, and start building your portfolio.
+                  </CardDescription>
+                </CardHeader>
+
+                <CardContent>
                   {errorMessage && (
                     <div className="mb-5">
                       <FieldError>{errorMessage}</FieldError>
@@ -177,7 +218,9 @@ export default function SignUpPage() {
                       </Label>
                       <Input
                         id="fullName"
-                        placeholder="Jane Doe"
+                        type="text"
+                        placeholder="Abebe Kebede"
+                        autoComplete="name"
                         required
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
@@ -188,12 +231,13 @@ export default function SignUpPage() {
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <div>
                         <Label htmlFor="email" className="mt-0">
-                          Email Address *
+                          University Email *
                         </Label>
                         <Input
                           id="email"
                           type="email"
-                          placeholder="jane@university.edu"
+                          placeholder="student@university.edu"
+                          autoComplete="email"
                           required
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
@@ -207,33 +251,15 @@ export default function SignUpPage() {
                         </Label>
                         <Input
                           id="studentId"
-                          placeholder="U1234567"
+                          type="text"
+                          placeholder="UGR/0000/15"
+                          autoComplete="off"
                           required
                           value={studentId}
                           onChange={(e) => setStudentId(e.target.value)}
                           disabled={loading}
                         />
                       </div>
-                    </div>
-
-                    <div>
-                      <Label htmlFor="yearOfStudy" className="mt-0">
-                        Year of Study
-                      </Label>
-                      <select
-                        id="yearOfStudy"
-                        value={yearOfStudy}
-                        onChange={(e) => setYearOfStudy(e.target.value)}
-                        disabled={loading}
-                        className="mt-2 flex min-h-11 w-full rounded-[12px] border-[1.5px] border-input bg-background px-[14px] py-2 text-base transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-offset-[3px] focus-visible:ring-offset-background"
-                      >
-                        <option value="1">1st Year (Freshman)</option>
-                        <option value="2">2nd Year (Sophomore)</option>
-                        <option value="3">3rd Year (Junior)</option>
-                        <option value="4">4th Year (Senior)</option>
-                        <option value="5">5th Year+</option>
-                        <option value="6">Postgraduate / Masters</option>
-                      </select>
                     </div>
 
                     <div>
@@ -279,6 +305,8 @@ export default function SignUpPage() {
                           id="password"
                           type="password"
                           placeholder="At least 8 characters"
+                          autoComplete="new-password"
+                          minLength={8}
                           required
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
@@ -294,6 +322,8 @@ export default function SignUpPage() {
                           id="confirmPassword"
                           type="password"
                           placeholder="Re-enter password"
+                          autoComplete="new-password"
+                          minLength={8}
                           required
                           value={confirmPassword}
                           onChange={(e) => setConfirmPassword(e.target.value)}
@@ -303,7 +333,7 @@ export default function SignUpPage() {
                     </div>
 
                     <Button type="submit" className="mt-6 w-full" disabled={loading}>
-                      {loading ? "Submitting application..." : "Submit Application"}
+                      {loading ? "Creating account..." : "Submit Application"}
                     </Button>
                   </form>
 
@@ -316,9 +346,75 @@ export default function SignUpPage() {
                       Sign in here
                     </Link>
                   </div>
-                </>
-              )}
-            </CardContent>
+                </CardContent>
+              </>
+            ) : (
+              <>
+                <CardHeader className="text-center">
+                  <CardTitle className="font-heading text-2xl">Check your email</CardTitle>
+                  <CardDescription>
+                    Enter the 6-digit verification code we sent to{" "}
+                    <strong className="text-foreground">{email}</strong>.
+                  </CardDescription>
+                </CardHeader>
+
+                <CardContent>
+                  {errorMessage && (
+                    <div className="mb-4">
+                      <FieldError>{errorMessage}</FieldError>
+                    </div>
+                  )}
+
+                  {notice && (
+                    <div className="mb-4 rounded-xl border border-primary/40 bg-primary/10 p-3.5 text-center text-sm font-semibold text-foreground">
+                      {notice}
+                    </div>
+                  )}
+
+                  <form onSubmit={handleVerify} className="space-y-4">
+                    <div>
+                      <Label htmlFor="token" className="mt-0">
+                        Verification code
+                      </Label>
+                      <Input
+                        id="token"
+                        name="token"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        pattern="[0-9]{6}"
+                        maxLength={6}
+                        placeholder="000000"
+                        required
+                        value={token}
+                        onChange={(e) => setToken(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                        disabled={loading}
+                      />
+                    </div>
+
+                    <Button
+                      type="submit"
+                      className="w-full"
+                      disabled={loading || token.length !== 6}
+                    >
+                      {loading ? "Verifying..." : "Verify and continue"}
+                    </Button>
+                  </form>
+
+                  <div className="mt-4 text-center">
+                    <Button
+                      type="button"
+                      variant="alt"
+                      className="w-full"
+                      onClick={handleResend}
+                      disabled={loading}
+                    >
+                      Send a new code
+                    </Button>
+                  </div>
+                </CardContent>
+              </>
+            )}
           </Card>
         </div>
       </main>

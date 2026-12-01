@@ -20,7 +20,8 @@
     "app/**/*.tsx",
     "lib/**/*.ts",
     "lib/**/*.tsx",
-    "next.config.ts"
+    "next.config.ts",
+    "proxy.ts"
   ],
   "exclude": ["node_modules", ".next"]
 }

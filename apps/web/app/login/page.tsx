@@ -29,32 +29,34 @@ function LoginForm() {
     setSuccessMessage("");
     setLoading(true);
 
+    const normalizedEmail = email.trim().toLowerCase();
+
     try {
       if (mode === "password") {
-        if (!email.trim() || !password) {
+        if (!normalizedEmail || !password) {
           setErrorMessage("Please enter both email and password.");
           setLoading(false);
           return;
         }
         const { error } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
+          email: normalizedEmail,
           password,
         });
         if (error) {
-          setErrorMessage(error.message);
+          setErrorMessage("Email or password is incorrect. Please try again.");
           setLoading(false);
           return;
         }
-        router.push(nextUrl);
+        router.replace(nextUrl);
         router.refresh();
       } else {
-        if (!email.trim()) {
+        if (!normalizedEmail) {
           setErrorMessage("Please enter your email address.");
           setLoading(false);
           return;
         }
         const { error } = await supabase.auth.signInWithOtp({
-          email: email.trim(),
+          email: normalizedEmail,
           options: {
             emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextUrl)}`,
           },
@@ -67,8 +69,8 @@ function LoginForm() {
         setSuccessMessage("Check your inbox — we sent you a magic login link.");
         setLoading(false);
       }
-    } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : "An unexpected error occurred.");
+    } catch {
+      setErrorMessage("Could not reach the server. Check your connection and try again.");
       setLoading(false);
     }
   }
@@ -179,7 +181,7 @@ function LoginForm() {
 export default function LoginPage() {
   return (
     <div className="flex min-h-screen flex-col bg-background">
-      {/* Top nav bar — matches the app's solid/navy header */}
+      {/* Top nav bar — matches the app's card/header */}
       <header className="border-b border-border bg-card px-6 py-4">
         <Link href="/" className="inline-flex items-center gap-3">
           <span className="grid size-9 place-items-center rounded-xl bg-hero font-heading text-lg font-bold text-white">
@@ -197,7 +199,6 @@ export default function LoginPage() {
       {/* Page body */}
       <main className="flex flex-1 items-center justify-center px-4 py-16">
         <div className="w-full max-w-[440px]">
-          {/* Back to dashboard link */}
           <Link
             href="/"
             className="mb-6 inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground transition hover:text-foreground"
