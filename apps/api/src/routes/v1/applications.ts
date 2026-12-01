@@ -12,6 +12,40 @@ import { validateBody } from "../../middleware/validate";
  */
 export const applicationsRouter: Router = Router();
 
+// GET /api/v1/applications
+applicationsRouter.get("/", requireMember, requireAdmin, async (_req, res) => {
+  const { data, error } = await admin
+    .from("applications")
+    .select(
+      `
+        id,
+        motivation,
+        status,
+        created_at,
+        applicant:members!applications_member_id_fkey (
+          id,
+          full_name,
+          email,
+          student_id,
+          year_of_study
+        ),
+        domain:domains!applications_requested_domain_id_fkey (
+          id,
+          name,
+          slug
+        )
+      `,
+    )
+    .eq("status", "pending")
+    .order("created_at", { ascending: true });
+
+  if (error) {
+    throw new AppError(500, "database_error", "Could not retrieve applications.");
+  }
+
+  res.status(200).json({ applications: data });
+});
+
 // POST /api/v1/applications/approve
 applicationsRouter.post(
   "/approve",
